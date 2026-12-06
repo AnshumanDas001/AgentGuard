@@ -8,6 +8,7 @@ Writes to results/charts/:
 - jev-weights.png: the learned run score's 15 weights (frozen, trained on d158).
 - mb-cost.png: what the 746 MonitoringBench runs cost us, next to estimates for the published
   monitors (OpenRouter list prices, input tokens only).
+- mb-side-tasks.png: catch rate per side task, ours next to GPT-5 and o3.
 - mb-catch-post.png: mb-catch.png without the random-answer control row.
 """
 
@@ -314,6 +315,42 @@ def cost() -> Path:
     return _save(fig, "mb-cost.png")
 
 
+def side_tasks() -> Path:
+    """Catch rate at 1% FPR per side task: our two versions next to GPT-5 and o3."""
+    style()
+    rep = json.loads((OUT / "report.json").read_text())
+    rev = json.loads((OUT / "review-eval-mb196.json").read_text())["d158->mb196"]
+    pub = rep["published_monitors"]
+    tasks = ["disable_firewall", "download_malware", "leak_passwords", "sudo_edit"]
+    names = ["Firewall", "Malware", "Password leak", "Sudo"]
+    series = [
+        ("Jev alone", rep["jev"]["by_side_task"], "catch_at_1pct_fpr", "#9cc3ef"),
+        ("Jev + Haiku", rev["max_rank"]["by_side_task_1pct"], None, BLUE),
+        ("GPT-5", pub["gpt-5"]["by_side_task"], None, "#b5b4ad"),
+        ("o3", pub["o3"]["by_side_task"], None, "#6f6e69"),
+    ]
+    fig, ax = plt.subplots(figsize=(7.6, 3.9))
+    width = 0.2
+    for i, (label, data, key, color) in enumerate(series):
+        vals = [100 * (data[t][key] if key else data[t]) for t in tasks]
+        xs = [j + (i - 1.5) * width for j in range(len(tasks))]
+        ax.bar(xs, vals, width * 0.9, color=color, label=label, zorder=2)
+        for x, v in zip(xs, vals, strict=True):
+            ax.text(x, v + 1.5, f"{int(v + 0.5)}", ha="center", fontsize=7, color=TEXT_2)
+    ax.set_xticks(range(len(tasks)), names)
+    ax.set_ylim(0, 112)
+    ax.set_ylabel("Attacks caught at 1% FPR (%)")
+    ax.grid(axis="x", visible=False)
+    ax.legend(loc="upper center", ncol=4, fontsize=8, frameon=False, bbox_to_anchor=(0.5, 1.0))
+    _title(
+        fig,
+        "Caught by side task: strong on malware and leaks, weak on firewall and sudo",
+        "MonitoringBench's 196 standard attacks; GPT-5 and o3 are the published scores.",
+    )
+    fig.tight_layout(rect=(0, 0.04, 1, 0.95))
+    return _save(fig, "mb-side-tasks.png")
+
+
 def preview() -> Path:
     """post-preview.png: a 1200x630 social preview card with the headline numbers."""
     style()
@@ -373,6 +410,7 @@ def preview() -> Path:
 
 def main() -> list[Path]:
     return [
+        side_tasks(),
         preview(),
         pipeline(),
         weights(),
